@@ -1,0 +1,31 @@
+.spot-tracker.json
+terraform.tfstate
+terraform.tfstate.backup
+__pycache__/
+*.pyc
+.ssh-tunnel.pid
+.deployed-config.json
+
+# Local microachitecture/cache directory (contains binaries/plugins)
+.terraform/
+
+# Hide lock files if you want to allow dynamic provider upgrades, 
+# though tracking .terraform.lock.hcl is optional, keeping it out avoids noise.
+# .terraform.lock.hcl
+
+# Ignore local state files (CRITICAL for security)
+*.tfstate
+*.tfstate.*
+
+# Crash logs
+crash.log
+crash.*.log
+
+# Ignore override files
+override.tf
+override.tf.json
+*._override.tf
+
+# Ignore CLI configuration files
+.terraformrc
+terraform.rc
