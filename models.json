@@ -12,5 +12,12 @@
     "filename": "gemma-4-31B-it-GGUF-Q4_K_M.gguf",
     "context_length": 128000,
     "gpu_layers": 99
+  },
+  "qwen3.6-35b-a3b": {
+    "repo": "unsloth/Qwen3.6-35B-A3B-GGUF",
+    "file_pattern": "*Q4_K_M.gguf",
+    "filename": "Qwen3.6-35B-A3B-UD-Q4_K_M.gguf",
+    "context_length": 128000,
+    "gpu_layers": 99
   }
 }

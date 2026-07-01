@@ -22,6 +22,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 app = FastAPI(title="AWS Model Deployer", version="1.0.0")
 app.add_middleware(
@@ -36,6 +37,22 @@ TRACKER_FILE = PROJECT_DIR / ".spot-tracker.json"
 TFSTATE_FILE = PROJECT_DIR / "terraform.tfstate"
 TUNNEL_PID_FILE = PROJECT_DIR / ".ssh-tunnel.pid"
 DEPLOYED_CFG_FILE = PROJECT_DIR / ".deployed-config.json"
+
+REMOTE_MODELS_FILE = "/home/bmthpi/.pi/agent/models.json"
+LOCAL_IP_PLACEHOLDER = "192.168.X.X"
+
+
+def get_local_ip() -> str:
+    """Auto-detect the local LAN IP address."""
+    try:
+        import socket
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 1))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
 
 
 def run_cmd(cmd: list[str], timeout: int = 600) -> tuple[str, str, int]:
@@ -166,8 +183,40 @@ def is_tunnel_alive() -> bool:
     return pid is not None and _is_pid_alive(pid)
 
 
+def update_remote_models_json(public_ip: str) -> bool:
+    """SSH into the remote VM and update models.json to point to local PC IP."""
+    local_ip = get_local_ip()
+    # Use regex to match any IP starting with 192.168.
+    cmd = (
+        f'ssh -i {SSH_KEY} '        
+        f'-o StrictHostKeyChecking=no '        
+        f'ubuntu@{public_ip} '
+        f"sed -i -E 's/192\.168\.[0-9]+\.[0-9]+/{local_ip}/g' {REMOTE_MODELS_FILE}"
+    )
+    print(f"Running remote sed: {cmd}")
+    result = subprocess.run(
+        cmd,
+        shell=True,
+        cwd=PROJECT_DIR,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    if result.returncode == 0:
+        print(f"Successfully updated remote models.json on {public_ip}")
+        return True
+    else:
+        print(f"Failed to update remote models.json: {result.stderr.strip()}")
+        return False
+
+
+class DeployRequest(BaseModel):
+    model_key: str = "qwen3.6-27b"
+    instance_type: str = "g6.xlarge"
+
+
 MODELS_FILE = PROJECT_DIR / "models.json"
-INSTANCE_TYPES = ["g6.xlarge", "g6.2xlarge", "g6.4xlarge", "g6.8xlarge", "g5.xlarge", "g5.2xlarge", "g5.4xlarge", "g5.12xlarge"]
+INSTANCE_TYPES = ["g6.xlarge", "g6.2xlarge", "g6.4xlarge", "g6.8xlarge", "g6e.xlarge", "g5.xlarge", "g5.2xlarge", "g5.4xlarge", "g5.12xlarge"]
 
 
 def load_models():
@@ -206,9 +255,11 @@ def list_models():
 
 
 @app.post("/deploy/up")
-def deploy_up(model_key: str = "qwen3.6-27b", instance_type: str = "g6.xlarge"):
+def deploy_up(req: DeployRequest):
     """Launch the EC2 instance with terraform apply.
     Body: {"model_key": "qwen3.6-27b", "instance_type": "g6.xlarge"}"""
+    model_key = req.model_key
+    instance_type = req.instance_type
     models = load_models()
     if model_key not in models:
         raise HTTPException(
@@ -259,11 +310,15 @@ def deploy_up(model_key: str = "qwen3.6-27b", instance_type: str = "g6.xlarge"):
     public_ip = tf_attrs.get("public_ip", "") if tf_attrs else ""
 
     # Start SSH tunnel for local access
+    tunnel_started = False
+    tunnel_updated = False
     if public_ip:
         tunnel_started = start_ssh_tunnel(public_ip)
+        # After tunnel is up, update remote models.json to point to local PC IP
+        if tunnel_started:
+            tunnel_updated = update_remote_models_json(public_ip)
     else:
         print("Warning: No public IP available to start SSH tunnel")
-        tunnel_started = False
 
     return {
         "status": "deployed",
@@ -272,6 +327,7 @@ def deploy_up(model_key: str = "qwen3.6-27b", instance_type: str = "g6.xlarge"):
         "model_key": model_key,
         "public_ip": public_ip,
         "tunnel_started": tunnel_started,
+        "tunnel_updated": tunnel_updated,
         "message": f"Deployed {model_key} on {instance_type}",
     }
 
