@@ -41,6 +41,9 @@ DEPLOYED_CFG_FILE = PROJECT_DIR / ".deployed-config.json"
 REMOTE_MODELS_FILE = "/home/bmthpi/.pi/agent/models.json"
 LOCAL_IP_PLACEHOLDER = "192.168.X.X"
 
+# Local VM configuration (via SSH config: Host vm → vmpi.local)
+VM_SSH_CONFIG_HOST = "vm"
+
 
 def get_local_ip() -> str:
     """Auto-detect the local LAN IP address."""
@@ -184,29 +187,31 @@ def is_tunnel_alive() -> bool:
 
 
 def update_remote_models_json(public_ip: str) -> bool:
-    """SSH into the remote VM and update models.json to point to local PC IP."""
+    """Update models.json on the local VM to point to the local PC IP.
+    The sed command runs on the local VM (vmpi.local), not on EC2.
+    public_ip is logged for reference but the command targets the local VM."""
     local_ip = get_local_ip()
-    # Use regex to match any IP starting with 192.168.
-    cmd = (
-        f'ssh -i {SSH_KEY} '        
-        f'-o StrictHostKeyChecking=no '        
-        f'ubuntu@{public_ip} '
-        f"sed -i -E 's/192\.168\.[0-9]+\.[0-9]+/{local_ip}/g' {REMOTE_MODELS_FILE}"
-    )
-    print(f"Running remote sed: {cmd}")
+    # Run sed on the local VM via SSH config (Host vm → vmpi.local)
+    cmd = [
+        "ssh", VM_SSH_CONFIG_HOST,
+        "-o", "StrictHostKeyChecking=no",
+        "sed", "-i", "-E",
+        f"s/192\\.168\\.[0-9]+\\.[0-9]+/{local_ip}/g",
+        REMOTE_MODELS_FILE,
+    ]
+    print(f"Running sed on local VM ({VM_SSH_CONFIG_HOST}) to set local IP to {local_ip}")
     result = subprocess.run(
         cmd,
-        shell=True,
         cwd=PROJECT_DIR,
         capture_output=True,
         text=True,
         timeout=30,
     )
     if result.returncode == 0:
-        print(f"Successfully updated remote models.json on {public_ip}")
+        print(f"Successfully updated models.json on local VM (EC2 IP: {public_ip})")
         return True
     else:
-        print(f"Failed to update remote models.json: {result.stderr.strip()}")
+        print(f"Failed to update models.json on local VM: {result.stderr.strip()}")
         return False
 
 
@@ -887,25 +892,25 @@ INDEX_HTML = r"""<!DOCTYPE html>
     <h3>Instance Details</h3>
     <div class="info-row">
       <span class="info-label">Model</span>
-      <span class="info-value" id="modelKey">—</span>
+      <span class="info-value" id="modelKey">-</span>
     </div>
     <div class="info-row">
       <span class="info-label">Instance ID</span>
-      <span class="info-value" id="instanceId">—</span>
+      <span class="info-value" id="instanceId">-</span>
     </div>
     <div class="info-row">
       <span class="info-label">Type</span>
-      <span class="info-value" id="instanceType">—</span>
+      <span class="info-value" id="instanceType">-</span>
     </div>
     <div class="info-row">
       <span class="info-label">Public IP</span>
-      <span class="info-value copyable" id="publicIp" onclick="copyText(this.textContent)">—</span>
+      <span class="info-value copyable" id="publicIp" onclick="copyText(this.textContent)">-</span>
     </div>
     <div class="info-row">
       <span class="info-label">Server</span>
       <span class="info-value">
-        <a id="serverUrl" class="server-url" href="#" target="_blank" style="display:none">—</a>
-        <span id="serverUrlNone" style="color:var(--text-dim)">—</span>
+        <a id="serverUrl" class="server-url" href="#" target="_blank" style="display:none">-</a>
+        <span id="serverUrlNone" style="color:var(--text-dim)">-</span>
       </span>
     </div>
   </div>
@@ -915,7 +920,7 @@ INDEX_HTML = r"""<!DOCTYPE html>
   <div class="info-card">
     <h3>Running Cost</h3>
     <div id="costContent" class="cost-display">
-      <div class="cost-amount" id="costAmount">—</div>
+      <div class="cost-amount" id="costAmount">-</div>
       <div class="cost-label" id="costLabel">No active instance</div>
     </div>
     <div class="log-area" id="costLog" style="display:none"></div>
@@ -926,7 +931,7 @@ INDEX_HTML = r"""<!DOCTYPE html>
   <div class="info-card">
     <h3>This Month</h3>
     <div class="cost-display">
-      <div class="cost-amount" id="monthlyAmount">—</div>
+      <div class="cost-amount" id="monthlyAmount">-</div>
       <div class="cost-label" id="monthlyLabel">Loading...</div>
     </div>
     <div id="monthlyBreakdown" style="margin-top:12px"></div>
@@ -1006,10 +1011,10 @@ async function refresh() {
   document.getElementById('deployBtn').disabled = data.running;
   document.getElementById('destroyBtn').disabled = !data.running;
 
-  document.getElementById('modelKey').textContent = data.model_key || '—';
-  document.getElementById('instanceId').textContent = data.instance_id || '—';
-  document.getElementById('instanceType').textContent = data.instance_type || '—';
-  document.getElementById('publicIp').textContent = data.public_ip || '—';
+  document.getElementById('modelKey').textContent = data.model_key || '-';
+  document.getElementById('instanceId').textContent = data.instance_id || '-';
+  document.getElementById('instanceType').textContent = data.instance_type || '-';
+  document.getElementById('publicIp').textContent = data.public_ip || '-';
 
   const urlEl = document.getElementById('serverUrl');
   const noneEl = document.getElementById('serverUrlNone');
