@@ -24,10 +24,23 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv(Path(__file__).parent / ".env")
+except ImportError:
+    pass
+
+CORS_ORIGINS = [
+    o.strip()
+    for o in os.environ.get("CORS_ORIGINS", "").split(",")
+    if o.strip()
+]
+
 app = FastAPI(title="AWS Model Deployer", version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=CORS_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -38,11 +51,13 @@ TFSTATE_FILE = PROJECT_DIR / "terraform.tfstate"
 TUNNEL_PID_FILE = PROJECT_DIR / ".ssh-tunnel.pid"
 DEPLOYED_CFG_FILE = PROJECT_DIR / ".deployed-config.json"
 
-REMOTE_MODELS_FILE = "/home/bmthpi/.pi/agent/models.json"
-LOCAL_IP_PLACEHOLDER = "192.168.X.X"
-
-# Local VM configuration (via SSH config: Host vm → vmpi.local)
-VM_SSH_CONFIG_HOST = "vm"
+# Runtime configuration (override with environment variables)
+AWS_REGION = os.environ.get("AWS_REGION", "us-east-2")
+SSH_KEY = os.path.expanduser(os.environ.get("SSH_KEY_PATH", "~/.ssh/id_rsa"))
+VM_SSH_CONFIG_HOST = os.environ.get("VM_SSH_HOST", "vm")
+REMOTE_MODELS_FILE = os.environ.get("REMOTE_MODELS_FILE", "")
+APP_HOST = os.environ.get("APP_HOST", "127.0.0.1")
+APP_PORT = int(os.environ.get("APP_PORT", "8765"))
 
 
 def get_local_ip() -> str:
@@ -87,7 +102,6 @@ def get_tfstate():
 # ─────────────────────────────────────────────
 # SSH Tunnel Management
 # ─────────────────────────────────────────────
-SSH_KEY = os.path.expanduser("~/.ssh/ollama_aws")
 
 def _read_pid() -> int | None:
     """Read stored tunnel PID or return None."""
@@ -188,10 +202,13 @@ def is_tunnel_alive() -> bool:
 
 def update_remote_models_json(public_ip: str) -> bool:
     """Update models.json on the local VM to point to the local PC IP.
-    The sed command runs on the local VM (vmpi.local), not on EC2.
+    The sed command runs on the local VM, not on EC2.
     public_ip is logged for reference but the command targets the local VM."""
+    if not REMOTE_MODELS_FILE:
+        print("REMOTE_MODELS_FILE not configured; skipping models.json sync.")
+        return False
     local_ip = get_local_ip()
-    # Run sed on the local VM via SSH config (Host vm → vmpi.local)
+    # Run sed on the local VM via the SSH config host
     cmd = [
         "ssh", VM_SSH_CONFIG_HOST,
         "-o", "StrictHostKeyChecking=no",
@@ -280,7 +297,7 @@ def deploy_up(req: DeployRequest):
         _, _, rc = run_cmd([
             "aws", "ec2", "describe-instances",
             "--instance-ids", tf_attrs["id"],
-            "--region", "us-east-2",
+            "--region", AWS_REGION,
             "--query", "Reservations[0].Instances[0].State.Name",
             "--output", "text",
         ])
@@ -383,7 +400,7 @@ def deploy_status():
     stdout, _, rc = run_cmd([
         "aws", "ec2", "describe-instances",
         "--instance-ids", tf_attrs["id"],
-        "--region", "us-east-2",
+        "--region", AWS_REGION,
         "--query", "Reservations[0].Instances[0].State.Name",
         "--output", "text",
     ])
@@ -1154,4 +1171,4 @@ refreshInterval = setInterval(refresh, 15000);
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8765)
+    uvicorn.run(app, host=APP_HOST, port=APP_PORT)

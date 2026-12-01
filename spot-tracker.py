@@ -17,14 +17,22 @@ Workflow:
 """
 
 import json
+import os
 import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv(Path(__file__).parent / ".env")
+except ImportError:
+    pass
+
 TRACKER_FILE = Path(__file__).parent / ".spot-tracker.json"
-REGION = "us-east-2"
-EBS_GB = 45
+REGION = os.environ.get("AWS_REGION", "us-east-2")
+EBS_GB = int(os.environ.get("EBS_GB", "45"))
 EBS_PRICE_PER_GB_MONTH = 0.08
 HOURS_PER_MONTH = 730
 
@@ -215,7 +223,7 @@ def cmd_stop():
     stop_time = datetime.now(timezone.utc)
     launch_time = parse_time(active["launch_time"])
     duration = stop_time - launch_time
-    duration_hours = duration.total_seconds() / 3600
+    duration_hours = max(0.0, duration.total_seconds() / 3600)
 
     # Get spot prices for the window
     _, avg_price = get_spot_prices(
@@ -277,7 +285,7 @@ def cmd_cost():
 
     launch_time = parse_time(active["launch_time"])
     now = datetime.now(timezone.utc)
-    elapsed = (now - launch_time).total_seconds() / 3600
+    elapsed = max(0.0, (now - launch_time).total_seconds() / 3600)
 
     _, avg_price = get_spot_prices(active["instance_type"], launch_time, now)
 

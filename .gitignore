@@ -29,3 +29,16 @@ override.tf.json
 # Ignore CLI configuration files
 .terraformrc
 terraform.rc
+
+# Local configuration / secrets
+.env
+terraform.tfvars
+*.tfvars
+!*.tfvars.example
+
+# Large archives / downloaded model artifacts (never commit these)
+*.tar
+*.tar.gz
+*.tgz
+*.zip
+models/

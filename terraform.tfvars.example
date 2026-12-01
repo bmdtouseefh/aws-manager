@@ -1,0 +1,33 @@
+# Copy to terraform.tfvars and adjust to your account/region.
+
+region = "us-east-2"
+
+# GPU instance type and a region-specific AMI that includes NVIDIA drivers
+# + the NVIDIA container toolkit (the default flow uses `docker run --gpus all`).
+instance_type = "g6e.xlarge"
+ami           = "ami-0d3712cd39875e5fd"
+
+# Your SSH key pair (created in AWS with this public key)
+key_pair_name        = "llama-key"
+ssh_public_key_path  = "~/.ssh/id_rsa.pub"
+ssh_private_key_path = "~/.ssh/id_rsa"
+
+# Restrict SSH to your own IP instead of the whole internet.
+ssh_allowed_cidr = "203.0.113.10/32"
+
+ebs_volume_size = 45
+
+# Model to download and serve. These values can also be overridden by the
+# web UI from models.json, but `terraform apply` uses them directly.
+model_repo         = "unsloth/Qwen3.6-27B-GGUF"
+model_file_pattern = "*Q4_K_M.gguf"
+model_filename     = "Qwen3.6-27B-Q4_K_M.gguf"
+# Optional: set to a projector file (e.g. "mmproj-F16.gguf") for multimodal
+# models. Leave empty for text-only models.
+model_mmproj   = ""
+context_length = 228000
+gpu_layers     = 99
+
+# Optional: grant the instance access to an S3 bucket.
+enable_s3_access = false
+s3_bucket        = "llm-models-bucket"

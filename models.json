@@ -15,8 +15,15 @@
   },
   "qwen3.6-35b-a3b": {
     "repo": "unsloth/Qwen3.6-35B-A3B-GGUF",
-    "file_pattern": "*Q4_K_M.gguf",
-    "filename": "Qwen3.6-35B-A3B-UD-Q4_K_M.gguf",
+    "file_pattern": "*Q3_K_XL.gguf",
+    "filename": "Qwen3.6-35B-A3B-UD-Q3_K_XL.gguf",
+    "context_length": 128000,
+    "gpu_layers": 99
+  },
+  "qwen3.6-35b-a3b-ud-iq4nl-xl": {
+    "repo": "unsloth/Qwen3.6-35B-A3B-GGUF",
+    "file_pattern": "*IQ4_NL_XL.gguf",
+    "filename": "Qwen3.6-35B-A3B-UD-IQ4_NL_XL.gguf",
     "context_length": 128000,
     "gpu_layers": 99
   }
